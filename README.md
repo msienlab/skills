@@ -12,7 +12,7 @@ AI 编程助手技能（Skills）合集仓库，面向 Antigravity、Codex、Cla
 
 ```powershell
 # 克隆仓库到本地
-git clone https://github.com/caboliu/skills.git "$env:USERPROFILE\.agents\skills-repo"
+git clone https://github.com/msienlab/skills.git "$env:USERPROFILE\.agents\skills-repo"
 
 # 将指定 skill 挂载到 Antigravity / Codex（以 agent-team 为例）
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\skills" | Out-Null

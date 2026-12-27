@@ -82,7 +82,7 @@ agent-team/
 
 ```powershell
 # 1. 克隆 skills 仓库（或直接使用本地工作目录）
-git clone https://github.com/caboliu/skills.git "$env:USERPROFILE\.agents\skills-repo"
+git clone https://github.com/msienlab/skills.git "$env:USERPROFILE\.agents\skills-repo"
 
 # 2. 挂载到 Antigravity（Windows 目录联接，无需管理员权限）
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\skills" | Out-Null

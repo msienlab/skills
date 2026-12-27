@@ -82,19 +82,19 @@ flowchart TD
 
 你**不需要手动敲命令行**，打开你正在使用的 AI 编程工具（Antigravity / Codex / Claude Code），把 GitHub 仓库地址和下面对应的提示词直接发给它，AI 会自动完成拉取、安装和初始化自检。
 
-- **仓库地址**：`https://github.com/caboliu/skills`（插件位于仓库下的 `agent-team` 目录）
+- **仓库地址**：`https://github.com/msienlab/skills`（插件位于仓库下的 `agent-team` 目录）
 
 #### 方式 A：普通用户安装（推荐新手，最省心）
 
 直接把下面这段话发给当前 AI 助手：
 
-> `请帮我安装 agent-team 插件，GitHub 仓库地址是 https://github.com/caboliu/skills （插件在里面的 agent-team 子目录）。请安装到当前 AI 客户端的全局 skills 目录（如果我也会用 Codex，请一并装到 Codex 的全局 skills 目录）。注意：Windows 下顶层目录请保持为真实文件夹、不要把顶层整体做成 Junction，以确保能识别 /agent-team 斜杠命令。安装完成后请执行 setup 和 show 帮我完成初始化与环境自检，并把结果告诉我。`
+> `请帮我安装 agent-team 插件，GitHub 仓库地址是 https://github.com/msienlab/skills （插件在里面的 agent-team 子目录）。请安装到当前 AI 客户端的全局 skills 目录（如果我也会用 Codex，请一并装到 Codex 的全局 skills 目录）。注意：Windows 下顶层目录请保持为真实文件夹、不要把顶层整体做成 Junction，以确保能识别 /agent-team 斜杠命令。安装完成后请执行 setup 和 show 帮我完成初始化与环境自检，并把结果告诉我。`
 
 #### 方式 B：开发者联动安装（仅联接的子目录自动更新）
 
 如果你平时会在本地拉取仓库持续改插件源码，同样直接跟 AI 助手说一句即可（把路径换成你的本地仓库路径）：
 
-> `请帮我以开发者联动方式安装 agent-team，仓库地址是 https://github.com/caboliu/skills ，我的本地目录在 <填你的本地路径>\agent-team 。请确保修改联接目录内的源码后插件立即生效，同时 Windows 下顶层 skills 目录保持真实文件夹（复制 SKILL.md、agents.json 等顶层文件，仅将 scripts/references/scenes/schemas/docs 子目录联接到本地仓库），保证 /agent-team 斜杠命令正常识别。装完后帮我执行 setup 和 show 验证。`
+> `请帮我以开发者联动方式安装 agent-team，仓库地址是 https://github.com/msienlab/skills ，我的本地目录在 <填你的本地路径>\agent-team 。请确保修改联接目录内的源码后插件立即生效，同时 Windows 下顶层 skills 目录保持真实文件夹（复制 SKILL.md、agents.json 等顶层文件，仅将 scripts/references/scenes/schemas/docs 子目录联接到本地仓库），保证 /agent-team 斜杠命令正常识别。装完后帮我执行 setup 和 show 验证。`
 
 顶层文件仍需单独更新。独立安装使用源码中的 `scripts/sync_skill.py` 检查并同步，开发者联接目录不适用该脚本。
 
@@ -376,7 +376,7 @@ V1.2.1 下单次咨询、方案和独立只读评审可直接调用。进入开�
 派发前会检查命令路径、最近一次探测结果与冷却状态。请先检查安装、登录及权限，再执行 `team.cmd test antigravity` 或 `team.cmd test codex`。指定成员和续聊会话不能静默换人。
 
 ### Q6：如何升级或临时停用 `agent-team`？
-- **升级**：直接对当前 AI 助手说 **“帮我从 `https://github.com/caboliu/skills` 拉取最新版的 `agent-team` 并更新已安装的插件”**（配置文件和历史任务存放在用户数据目录，升级不会丢失任何历史记录）。
+- **升级**：直接对当前 AI 助手说 **“帮我从 `https://github.com/msienlab/skills` 拉取最新版的 `agent-team` 并更新已安装的插件”**（配置文件和历史任务存放在用户数据目录，升级不会丢失任何历史记录）。
 - **临时停用**：直接对 AI 助手说 **“帮我临时停用 `agent-team` 插件”**（移出全局 `skills/` 目录即可，需要时再移回）。
 
 ---
