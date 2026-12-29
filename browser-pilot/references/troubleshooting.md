@@ -15,7 +15,8 @@
 - **排查步骤**：
   1. 确认配置文件中的服务名称与 `~/.browser-pilot/config.json` 中 `test.mcp_server` / `demo.mcp_server` 一致，且未被设置为禁用；
   2. 重载或重启宿主客户端，开启新会话后再次确认工具列表；
-  3. 若同时安装了 Antigravity 与 Codex，运行 `doctor --host antigravity` 或 `doctor --host codex` 消除宿主识别歧义。
+  3. 若同时安装了 Antigravity 与 Codex，运行 `doctor --host antigravity` 或 `doctor --host codex` 消除宿主识别歧义；
+  4. 若实际尚未安装对应 MCP 或浏览环境（`NOT_INSTALLED` / `NOT_CONFIGURED`），可先运行 `setup` 查看模板，或直接授权主 AI 按 [README.md](../README.md) 中的「AI 自动安装执行协议」先列变更清单确认后代为安装配置。
 
 ## 2. CDP 端点连接失败（`CONNECTION_FAILED`）
 

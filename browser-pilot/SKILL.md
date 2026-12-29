@@ -39,7 +39,7 @@ description: 浏览器实时可视化演示与无头自动化验收技能（兼�
    - Linux/macOS：`sh <skill-dir>/scripts/browser-pilot.sh doctor --mode <demo|test|all> [--project <项目根目录>] [--config <路径>] [--host <codex|antigravity>] --json`
    - 未明确指定项目根目录时，严禁自动猜测或向上搜索项目配置；
    - 切记：配置文件存在（`runtime_verified: false`）不代表当前会话已加载 MCP 工具；若命中 `RELOAD_REQUIRED` 或静态检查通过但当前会话无工具，提示用户重载/重启客户端。
-   - 严禁在执行 `demo` / `test` 过程中自动安装软件、修改宿主全局 MCP 配置或拉起 Docker 容器。
+   - 严禁在执行 `demo` / `test` 过程中静默自动安装软件、修改宿主全局 MCP 配置或拉起 Docker 容器；若 `doctor` 发现 `NOT_INSTALLED` 或 `NOT_CONFIGURED`，明确告知缺失项，并提示用户可回复授权（如“帮我按安装协议安装并配置缺失的浏览器环境”），由主 AI 按 [README.md](README.md) 中的「AI 自动安装执行协议」先列变更清单确认后再代为安装配置。
 
 ### 渐进式按需加载表
 

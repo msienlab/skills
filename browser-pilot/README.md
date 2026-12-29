@@ -47,6 +47,48 @@
 
 ## 安装与挂载
 
+### 方式一：一句话让 AI 自动安装（推荐）
+
+直接复制下面任意一句提示词发给你的主 AI 助手（Antigravity / Codex 等），由它按下方安装协议探测环境、展示变更清单并经你确认后自动完成挂载与配置：
+
+- **仅安装 Skill + 无头测试环境（A 档，最常用）**：
+  ```text
+  帮我安装并配置好这个 skill（仅配置无头测试即可）：https://github.com/msienlab/skills/tree/main/browser-pilot
+  ```
+- **完整安装 Skill + 无头测试 + 实时可视化演示环境（B 档）**：
+  ```text
+  帮我安装并配置好这个 skill（包含无头测试和实时可视化演示环境）：https://github.com/msienlab/skills/tree/main/browser-pilot
+  ```
+- **已有 Skill，但 `doctor` 提示缺少依赖或未配置 MCP 时**：
+  ```text
+  按 browser-pilot 的安装协议，帮我检测并安装配置当前缺失的浏览器依赖与 MCP，修改宿主配置前先给我确认清单。
+  ```
+
+#### AI 自动安装执行协议（For AI Agents）
+
+当用户通过上述提示词授权主 AI 安装或补装 `browser-pilot` 及其依赖时，请严格按以下 5 步执行：
+
+1. **环境与运行位置探测**：
+   - 先核实当前 Shell 所在机器是否为目标运行环境（若用户在本地客户端对话、但希望部署到远程主机，先确认远程执行方式或提示切到目标主机）；
+   - 探测操作系统、Python 3.11+、Node.js、Docker（仅 B 档远程演示需要）以及已安装的宿主客户端（Antigravity / Codex）。
+2. **确认安装范围**：
+   - 若用户提示词未明确说明，用一句简短提问确认：① 挂载到哪些客户端（Antigravity / Codex / 双端）；② 选 **A 档（仅无头 `playwright`）** 还是 **B 档（含实时演示 `browser-live`）**；如为 B 档远程演示，确认观看地址或是否部署容器。
+3. **变更清单确认（动手前必做）**：
+   - 在修改任何宿主配置、安装软件包或启动容器前，向用户输出简洁的变更清单并等待确认，清单须包含：
+     - 仓库克隆与 Skill 目录挂载路径；
+     - 拟安装的运行依赖或容器（如 Playwright MCP 与浏览器内核，或参考 `templates/docker-compose.live.yml.tmpl` 的有头浏览器容器）；
+     - 拟修改的宿主 MCP 配置文件路径（**强制先备份原文件再增量合并**，绝不覆盖用户其他 MCP）；
+     - 端口与安全边界（CDP 端口 `9222` 仅绑定 `127.0.0.1` 或受隔离容器内网；noVNC 观看端口 `7900` 限定内网/VPN/隧道访问并配置访问保护，绝不默认暴露公网）。
+4. **执行挂载与配置**：
+   - 克隆或更新仓库并挂载 `browser-pilot` 到目标客户端技能目录（Linux/macOS 确保 `scripts/browser-pilot.sh` 可读可执行）；
+   - 按确认清单安装缺失依赖、备份并增量写入 MCP 配置（参考 `setup` 模板，且若用户使用 `npx` 方式启动则按 A 档说明调整 `command`/`args`）；
+   - 在用户主目录生成 `~/.browser-pilot/config.json`（参考 [templates/config.example.json](templates/config.example.json)，严禁写入密码、Cookie、Token 等敏感凭据）。
+5. **诊断收尾与重载提醒**：
+   - 运行只读 `doctor --mode <test|all> --json` 核验静态配置与端点状态；
+   - **明确提醒用户**：新写入的 MCP 配置不会在当前对话中自动热加载，请**重启或重载一次 Antigravity / Codex**，新开会话后输入 `/browser-pilot doctor`（或 `$browser-pilot doctor`）即可完成验收。
+
+### 方式二：手动安装
+
 先克隆本仓库（如已克隆可跳过）：
 
 ### Windows (PowerShell)
