@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "host": "auto",
+  "mcp": {
+    "config_path": ""
+  },
+  "test": {
+    "mcp_server": "playwright",
+    "cdp_url": ""
+  },
+  "demo": {
+    "mcp_server": "browser-live",
+    "cdp_url": "http://127.0.0.1:9222",
+    "viewer_url": "http://127.0.0.1:7900/",
+    "viewer_backup_urls": [],
+    "container_name": "browser-pilot-live"
+  },
+  "app": {
+    "base_url": ""
+  },
+  "timeout_ms": 2000,
+  "artifacts_dir": ".browser-pilot/artifacts"
+}

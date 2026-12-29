@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Browser Pilot v1",
+  "required": [
+    "version"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "default": 1
+    },
+    "host": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "codex",
+        "antigravity"
+      ],
+      "default": "auto"
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_path": {
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mcp_server": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "default": "playwright"
+        },
+        "cdp_url": {
+          "type": "string",
+          "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@?#\\\\]+(?:[/?#][^\\s\\\\]*)?)?$",
+          "default": ""
+        }
+      }
+    },
+    "demo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mcp_server": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "default": "browser-live"
+        },
+        "cdp_url": {
+          "type": "string",
+          "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@?#\\\\]+(?:[/?#][^\\s\\\\]*)?)?$",
+          "default": ""
+        },
+        "viewer_url": {
+          "type": "string",
+          "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@?#\\\\]+(?:[/?#][^\\s\\\\]*)?)?$",
+          "default": ""
+        },
+        "viewer_backup_urls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@?#\\\\]+(?:[/?#][^\\s\\\\]*)?)?$"
+          },
+          "default": []
+        },
+        "container_name": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.-]*)?$",
+          "default": ""
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "type": "string",
+          "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?://[^\\s/@?#\\\\]+(?:[/?#][^\\s\\\\]*)?)?$",
+          "default": ""
+        }
+      }
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 10000,
+      "default": 2000
+    },
+    "artifacts_dir": {
+      "type": "string",
+      "minLength": 1,
+      "default": ".browser-pilot/artifacts"
+    }
+  }
+}

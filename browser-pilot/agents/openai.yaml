@@ -1,0 +1,6 @@
+interface:
+  display_name: "Browser Pilot"
+  short_description: "Browser live demonstration (with human takeover) and headless E2E verification skill, plus zero-dependency doctor diagnostics and setup template guides."
+  default_prompt: "Use Browser Pilot with demo/live (visible browser demonstration with human takeover), test/headless (fast automated verification with console/network checks and structured report), doctor (read-only environment diagnostics), or setup (configuration template preview/export)."
+policy:
+  allow_implicit_invocation: true

@@ -7,6 +7,7 @@ AI 编程助手技能（Skills）合集仓库，面向 Antigravity、Codex、Cla
 | Skill | 路径 | 说明 |
 |---|---|---|
 | **agent-team** | [agent-team/](agent-team/README.md) | 多模型协同研发团队 Skill：单一入口混合调度 Gemini / GPT (Codex) / Claude / ACP，支持任务边界、版本化接口契约、工作区隔离整合、多视角只读独立评审、防无限复核与确定性业务验收门禁 |
+| **browser-pilot** | [browser-pilot/](browser-pilot/README.md) | 浏览器实时可视化演示与无头自动化验收 Skill：统一封装 `demo`（实时操作 + 人工接管）与 `test`（无头端到端验收 + 取证报告）双核心模式，配套零依赖跨平台 `doctor` 只读诊断与 `setup` 配置模板引导，兼容 Antigravity 与 Codex |
 
 ## 通用安装方式
 

@@ -16,3 +16,4 @@ Thumbs.db
 .env.*
 !.env.example
 .agent-team-runtime/
+.browser-pilot/

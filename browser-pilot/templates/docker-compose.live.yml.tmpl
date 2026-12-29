@@ -1,0 +1,11 @@
+# 手动选用同时提供可见浏览器、CDP、Xvfb、VNC 与 noVNC 的可信镜像。
+# 先在隔离网络中确认 CDP 和 noVNC 在容器内可被宿主端口映射访问。
+# 9222 仅绑定 127.0.0.1。7900 仅供本机或内网隧道观看，开放前另设访问密码。
+services:
+  browser:
+    image: "${BROWSER_IMAGE:?Select a trusted browser image with CDP and noVNC}"
+    container_name: "{{CONTAINER_NAME}}"
+    shm_size: "2gb"
+    ports:
+      - "127.0.0.1:9222:9222"
+      - "127.0.0.1:7900:7900"
