@@ -47,15 +47,19 @@ from .workspace import (
     _match_any_glob,
     _merge_ignored_indexes,
     capture_baseline,
+    cleanup_isolated_workspace,
     code_snapshot,
     code_snapshot_digest,
     diff_code_snapshots,
     diff_snapshots,
     file_sha256,
     inspect_workspace_unintegrated,
+    removal_confirmed,
     snapshot,
     snapshot_digest,
     to_code_snapshot,
+    validate_integrated_tree,
+    validate_workspace_owner,
 )
 
 ALLOWED_SIGNOFF_ROLES = frozenset({"PM", "PR", "TR", "QA"})
@@ -1275,6 +1279,7 @@ def _backfill_legacy_review_records_unlocked(state: dict[str, Any], cur_snap: di
 
 def _sync_workspace_unlocked(folder: str, state: dict[str, Any]) -> dict[str, Any]:
     """Check real current workspace code state against latest_snapshot and invalidate impacted ACs (incl. clean HEAD changes & legacy reviews)."""
+    recovered = _recover_removals(state)
     migrated = _migrate_legacy_snapshots_unlocked(state)
     cur_snap = code_snapshot(folder)
     cur_digest = code_snapshot_digest(cur_snap)
@@ -1300,7 +1305,7 @@ def _sync_workspace_unlocked(folder: str, state: dict[str, Any]) -> dict[str, An
         state["latest_snapshot"] = cur_snap
         state["latest_snapshot_digest"] = cur_digest
     return {
-        "changed": changed or backfilled or migrated,
+        "changed": changed or backfilled or migrated or recovered,
         "cur_snap": cur_snap,
         "cur_digest": cur_digest,
         "delta_since_last": delta_since_last,
@@ -1739,7 +1744,11 @@ def _is_legal_state_transition(old_state: str, new_state: str) -> bool:
 def set_task_state(folder: str, task_id: str, new_state: str, note: str = "") -> dict[str, Any]:
     if new_state not in ALL_TASK_STATES:
         raise TeamError(f"非法任务状态：{new_state!r}", 1)
-    with locked_task(folder, task_id) as (tdir, state, issues):
+    leases = file_lock(dir_leases_lock_path()) if new_state == "completed" else contextlib.nullcontext()
+    with leases, locked_task(folder, task_id) as (tdir, state, issues):
+        if new_state == "completed":
+            if state.get("task_id") != task_id or state.get("folder") != os.path.realpath(folder):
+                raise TeamError("任务与项目归属不匹配")
         sync_info = _sync_workspace_unlocked(folder, state)
         if not _is_legal_state_transition(state["state"], new_state):
             raise TeamError(f"非法状态跳转：{state['state']} -> {new_state}", 1)
@@ -1758,7 +1767,135 @@ def set_task_state(folder: str, task_id: str, new_state: str, note: str = "") ->
         if note:
             state.setdefault("notes", []).append({"at": utc_now_iso(), "state": new_state, "note": note})
         save_task(tdir, state, prechecked_gate=gate)
+        if gate and state.get("workspaces"):
+            _process_workspaces(tdir, state, gate, apply=True)
         return dict(state)
+
+
+def workspace_record(meta: dict[str, Any], status: str, reason: str = "") -> dict[str, Any]:
+    return {
+        "role": meta["role"], "worktree_root": meta["worktree_root"], "created_at": meta.get("created_at"),
+        "last_integrated_at": meta.get("last_integrated_at"), "last_integrated_digest": meta.get("last_integrated_digest"),
+        "at": utc_now_iso(), "status": status, "reason": reason,
+    }
+
+
+def _recover_removals(state: dict[str, Any]) -> bool:
+    recovered = False
+    for role, meta in list((state.get("workspaces") or {}).items()):
+        if not isinstance(meta, dict) or not meta.get("cleanup_pending"):
+            continue
+        try:
+            confirmed = removal_confirmed(meta)
+        except (TeamError, OSError):
+            # A transient Git failure must not prevent checking other roles or reporting.
+            continue
+        if confirmed:
+            state.setdefault("workspace_history", []).append(workspace_record(meta, "cleaned", "中断后核实已移除"))
+            del state["workspaces"][role]
+            recovered = True
+    return recovered
+
+
+def check_workspace_access(folder: str, task_id: str, role: str, meta: dict[str, Any], state: dict[str, Any]) -> None:
+    """Caller holds the global lease lock followed by the task lock."""
+    validate_workspace_owner(folder, task_id, role, meta)
+    root = meta["worktree_root"]
+    leases = _read_dir_lease_state_unlocked(folder)
+    for mapping in (leases["writes"], leases["reads"], leases["legacy_conflicts"], state.get("active_write_runs") or {}):
+        for path, holders in mapping.items():
+            if holders and (is_within_dir(path, root) or is_within_dir(root, path)):
+                raise TeamError("工作区仍有活跃读写租约", 1)
+    for ev in (state.get("evidence") or {}).values():
+        artifact = ev.get("artifact_path")
+        if artifact and is_within_dir(os.path.join(folder, artifact), root):
+            raise TeamError("验收证据仍引用工作树中的文件", 1)
+
+
+def _process_workspaces(tdir: str, state: dict[str, Any], gate: dict[str, Any] | None, *, apply: bool) -> list[dict[str, Any]]:
+    """Use the same preflight for listing, dry runs and completion. Never discard changes."""
+    rows = []
+    folder, tid = state["folder"], state["task_id"]
+    for role, meta in list(state["workspaces"].items()):
+        row = dict(task_id=tid, role=role, state=state["state"], integration_status=meta.get("integration_status"),
+                   status="retained", reason="", changed_count=None)
+        rows.append(row)
+        if meta.get("cleanup_pending") and not os.path.lexists(meta["worktree_root"]):
+            row.update(status="pending", reason="目录已消失，Git 移除结果待核实")
+            continue
+        try:
+            check_workspace_access(folder, tid, role, meta, state)
+            check = inspect_workspace_unintegrated(meta, mode="cleanup")
+            if check.get("error"):
+                raise TeamError(check["error"])
+            row["changed_count"] = len(check["changed_files"])
+            if check["unintegrated"]:
+                raise TeamError("存在未整合修改或 HEAD/分支变化")
+            if not gate or state["state"] != "completed":
+                raise TeamError("任务尚未完成")
+            if not gate["can_complete"]:
+                raise TeamError("完成门禁未通过：" + gate["blockers"][0])
+            validate_integrated_tree(meta)
+            row["status"] = "eligible"
+        except (TeamError, OSError, ValueError, KeyError, TypeError, AttributeError) as err:
+            row["reason"] = redact_secrets(str(err)) or "无法验证工作树"
+        if not apply:
+            continue
+        if row["status"] == "eligible":
+            # Persist intent before Git mutates the filesystem. A retry must never
+            # infer success from an arbitrary missing directory.
+            meta["cleanup_pending"] = utc_now_iso()
+            save_task(tdir, state, prechecked_gate=gate)
+            try:
+                check_workspace_access(folder, tid, role, meta, state)
+                validate_integrated_tree(meta)
+                if inspect_workspace_unintegrated(meta, mode="cleanup")["unintegrated"]:
+                    raise TeamError("删除前复查发现新增修改或状态异常")
+                cleanup_isolated_workspace(meta)
+            except (TeamError, OSError) as err:
+                row.update(status="retained", reason=redact_secrets(str(err)))
+            else:
+                row["status"] = "cleaned"
+                del state["workspaces"][role]
+            if row["status"] == "cleaned" or os.path.lexists(meta["worktree_root"]):
+                meta.pop("cleanup_pending", None)
+            else:
+                row.update(status="pending", reason="移除结果待核实：" + row["reason"])
+        state.setdefault("workspace_history", []).append(workspace_record(meta, row["status"], row["reason"]))
+        save_task(tdir, state, prechecked_gate=gate)
+    if apply:
+        _sync_workspace_unlocked(folder, state)
+        save_task(tdir, state)
+        for row in rows:
+            row["state"] = state["state"]
+            if row["status"] == "pending" and row["role"] not in state["workspaces"]:
+                row.update(status="cleaned", reason="已复查确认移除")
+    return rows
+
+
+def project_workspaces(folder: str, *, apply: bool = False) -> dict[str, Any]:
+    """Scan only tasks registered for this project, never arbitrary Git worktrees."""
+    rows, errors = [], []
+    folder = os.path.realpath(folder)
+    root = project_tasks_root(folder)
+    for tid in sorted(os.listdir(root) if os.path.isdir(root) else []):
+        if not TASK_ID_RE.fullmatch(tid) or not os.path.isfile(os.path.join(root, tid, "state.json")):
+            continue
+        try:
+            with file_lock(dir_leases_lock_path()), locked_task(folder, tid) as (tdir, state, ledger):
+                if not state.get("workspaces"):
+                    continue
+                if state.get("task_id") != tid or state.get("folder") != folder:
+                    raise TeamError("任务与项目归属不匹配")
+                gate = None
+                if state.get("state") == "completed":
+                    _sync_workspace_unlocked(folder, state)
+                    gate = evaluate_completion(state, ledger)
+                rows.extend(_process_workspaces(tdir, state, gate, apply=apply and gate is not None))
+        except (TeamError, OSError, ValueError, KeyError, TypeError, AttributeError) as err:
+            errors.append({"task_id": tid, "reason": redact_secrets(str(err))})
+    counts = {key: sum(r["status"] == key for r in rows) for key in ("eligible", "cleaned", "retained", "pending")}
+    return {"dry_run": not apply, "workspaces": rows, "summary": counts, "errors": errors}
 
 
 def update_contract(folder: str, task_id: str, content: str, summary: str, author_role: str = "PM",
@@ -3209,6 +3346,9 @@ def evaluate_completion(state: dict[str, Any], ledger: dict[str, Any]) -> dict[s
     for ws_role, ws_meta in (state.get("workspaces") or {}).items():
         if not isinstance(ws_meta, dict):
             continue
+        if ws_meta.get("cleanup_pending") and not os.path.lexists(ws_meta["worktree_root"]):
+            warnings.append(f"隔离工作区 {ws_role} 目录已消失，Git 移除结果待核实")
+            continue
         ws_check = inspect_workspace_unintegrated(ws_meta, mode="gate")
         if ws_check.get("error"):
             blockers.append(f"隔离工作区 {ws_role} 状态异常：{ws_check['error']}")
@@ -3394,6 +3534,22 @@ def render_delivery_report(folder: str, task_id: str) -> str:
         else:
             git_note = "- 核实结果：Git HEAD 未相比任务基线发生变化（未自动提交、推送或部署）。"
         lines += ["", "## 授权与仓库状态", git_note]
+
+        history = state.get("workspace_history") or []
+        remaining = state.get("workspaces") or {}
+        if history or remaining:
+            lines += ["", "## 工作区清理"]
+            cleaned = [item for item in history if item["status"] == "cleaned"]
+            for item in cleaned:
+                lines.append(f"- {item['role']} 已清理（{item['at']}）")
+            for role, meta in remaining.items():
+                reason = next((item["reason"] for item in reversed(history)
+                               if item["role"] == role and item.get("created_at") == meta.get("created_at")
+                               and item["status"] in ("retained", "pending")), "尚未清理")
+                label = "待核实" if meta.get("cleanup_pending") else "保留"
+                lines.append(f"- {role} {label}（{reason}）")
+            pending = sum(bool(m.get("cleanup_pending")) for m in remaining.values())
+            lines.append(f"累计清理 {len(cleaned)} 个，当前保留 {len(remaining) - pending} 个，待核实 {pending} 个。")
 
         report = "\n".join(lines) + "\n"
         write_text_atomic(os.path.join(tdir, "result.md"), report)

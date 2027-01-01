@@ -2,6 +2,7 @@
 """Agent Team CLI: Multi-model collaborative engineering orchestrator.
 
 Commands:
+  --version                             Show the installed Agent Team version and exit
   setup                                 Scan local AI CLIs & initialize ~/.config/agent-team/config.json
   show [--me <host>] [--json]           Display configured members, roles, scenes, and global rules
   reset                                 Clear config and runtime state (preserves tasks and custom scenes)
@@ -16,7 +17,7 @@ Commands:
   ingest <prep_json> <output_or_file>   Audit post-snapshot, validate schema & record native subagent run
 
   task init|upgrade-mode|list|status|resume|set-state|update-requirement|contract|adopt-contract|add-ac|add-evidence|signoff-ac|issue|resolve-invalid|release-write-lock|check-complete|report
-  workspace create|integrate|cleanup|clear-legacy-conflicts
+  workspace create|integrate|list|cleanup-completed|cleanup|clear-legacy-conflicts
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ from agent_team.tasks import (
     add_acceptance_criteria,
     add_evidence,
     check_complete_live,
+    check_workspace_access,
     clear_legacy_conflicts,
     confirm_contract_adoption,
     dir_leases_lock_path,
@@ -71,6 +73,7 @@ from agent_team.tasks import (
     list_tasks,
     load_task,
     locked_task,
+    project_workspaces,
     release_write_lock,
     render_delivery_report,
     resolve_invalid_run,
@@ -83,6 +86,7 @@ from agent_team.tasks import (
     update_issue_status,
     update_requirement,
     upgrade_task_mode,
+    workspace_record,
 )
 from agent_team.workspace import (
     cleanup_isolated_workspace,
@@ -442,7 +446,12 @@ def cmd_task(args: argparse.Namespace) -> None:
         _print_json(resume_check(args.folder, args.task_id))
     elif sub == "set-state":
         st = set_task_state(args.folder, args.task_id, args.state, note=args.note or "")
-        _print_json({"task_id": st["task_id"], "state": st["state"]})
+        result = {"task_id": st["task_id"], "state": st["state"]}
+        if args.state == "completed":
+            result["workspace_history"] = st.get("workspace_history", [])
+        _print_json(result)
+        if args.state == "completed" and st["state"] != "completed":
+            sys.exit(3)
     elif sub == "update-requirement":
         res = update_requirement(args.folder, args.task_id, _read_arg_or_file(args.requirement), summary=args.summary or "requirement update")
         _print_json(res)
@@ -526,6 +535,12 @@ def cmd_task(args: argparse.Namespace) -> None:
 
 def cmd_workspace(args: argparse.Namespace) -> None:
     sub = args.ws_cmd
+    if sub in ("list", "cleanup-completed"):
+        res = project_workspaces(args.folder, apply=sub == "cleanup-completed" and not args.dry_run)
+        _print_json(res)
+        if res["errors"]:
+            sys.exit(2)
+        return
     if sub == "clear-legacy-conflicts":
         res = clear_legacy_conflicts(args.folder, args.task_id, note=args.note)
         _print_json(res)
@@ -613,21 +628,7 @@ def cmd_workspace(args: argparse.Namespace) -> None:
             with locked_task(args.folder, args.task_id) as (tdir, st, _):
                 ws_meta = (st.get("workspaces") or {}).get(role)
                 if ws_meta:
-                    real_work = os.path.realpath(str(ws_meta.get("work_dir") or ""))
-                    writer, readers = has_active_dir_leases_unlocked(args.folder, real_work, include_reads=True)
-                    active_writes = st.get("active_write_runs") or {}
-                    holder = writer or active_writes.get(real_work)
-                    if isinstance(holder, dict) and holder.get("run_id"):
-                        raise TeamError(
-                            f"拒绝清理角色 {role} 的隔离工作区：运行 {holder.get('run_id')} 正在持有该工作区写租约。",
-                            1,
-                        )
-                    if readers:
-                        rdesc = ", ".join(f"{r.get('role', '?')}({r.get('run_id', '?')})" for r in readers[:5])
-                        raise TeamError(
-                            f"拒绝清理角色 {role} 的隔离工作区：只读运行 {rdesc} 正在持有该工作区读租约。",
-                            1,
-                        )
+                    check_workspace_access(args.folder, args.task_id, role, ws_meta, st)
                     ws_check = inspect_workspace_unintegrated(ws_meta, mode="cleanup")
                     uc = st.get("review_control", {}).get("unresolved_conflicts")
                     has_role_conflict = isinstance(uc, dict) and bool(uc.get(role))
@@ -658,6 +659,7 @@ def cmd_workspace(args: argparse.Namespace) -> None:
                             }
                         )
                     cleanup_isolated_workspace(ws_meta)
+                    st.setdefault("workspace_history", []).append(workspace_record(ws_meta, "cleaned", "手动清理"))
                     st.get("workspaces", {}).pop(role, None)
                     save_task(tdir, st)
         _print_json({"cleaned": role, "task_id": args.task_id})
@@ -665,6 +667,7 @@ def cmd_workspace(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="team.py", description="Agent Team multi-model engineering orchestrator")
+    p.add_argument("--version", action="version", version=f"Agent Team {VERSION}")
     sub = p.add_subparsers(dest="command", required=True)
 
     p_setup = sub.add_parser("setup", help="Scan local AI tools and initialize config")
@@ -857,6 +860,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ws = sub.add_parser("workspace", help="Isolated git worktree / copy lifecycle")
     wsub = p_ws.add_subparsers(dest="ws_cmd", required=True)
+    wsub.add_parser("list", help="Inspect registered workspaces without removing them").add_argument("folder")
+    batch = wsub.add_parser("cleanup-completed", help="Retry safe cleanup for completed tasks in one project")
+    batch.add_argument("folder")
+    batch.add_argument("--dry-run", action="store_true")
 
     wc = wsub.add_parser("create")
     wc.add_argument("folder")

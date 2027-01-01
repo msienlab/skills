@@ -17,7 +17,7 @@ import uuid
 from collections import Counter
 from typing import Any
 
-from .config import config_path
+from .config import config_path, data_dir
 from .constants import (
     AUDIT_EXTERNALIZE_MAX_BYTES,
     AUDIT_EXTERNALIZE_MAX_ENTRIES,
@@ -1508,6 +1508,8 @@ def create_isolated_workspace(
     base_head = ""
     effective_work_dir = work_dir
     os.mkdir(work_dir)  # Reserve this path exclusively before enabling failure cleanup.
+    reserved = os.stat(work_dir, follow_symlinks=False)
+    registered = False
     try:
         if is_git_repo(real_repo) and _git(real_repo, "rev-parse", "HEAD").returncode == 0:
             base_head = _git(real_repo, "rev-parse", "HEAD").stdout.strip()
@@ -1515,6 +1517,7 @@ def create_isolated_workspace(
             strategy = "git-worktree"
             proc = _git(real_repo, "worktree", "add", "--detach", work_dir, "HEAD")
             if proc.returncode == 0:
+                registered = True
                 _exclude_internal_in_worktree(work_dir)
                 if sub_prefix:
                     effective_work_dir = os.path.join(work_dir, sub_prefix.rstrip("/"))
@@ -1547,7 +1550,16 @@ def create_isolated_workspace(
         real_wt_root = os.path.realpath(work_dir)
         root_base_snap = snapshot(real_wt_root) if real_wt_root != real_work else None
     except BaseException:
-        if os.path.exists(work_dir) and not os.path.islink(work_dir) and not is_junction(work_dir):
+        if strategy == "git-worktree" and not registered:
+            # Only release our own empty reservation. Never recurse after a failed add.
+            try:
+                if (os.path.samestat(reserved, os.stat(work_dir, follow_symlinks=False))
+                        and os.path.realpath(work_dir) == os.path.abspath(work_dir)
+                        and not _registration(real_repo, os.path.abspath(work_dir))):
+                    os.rmdir(work_dir)
+            except (OSError, TeamError):
+                pass  # Preserve the original Git error and any partial checkout.
+        elif os.path.exists(work_dir) and not os.path.islink(work_dir) and not is_junction(work_dir):
             cleanup_isolated_workspace(
                 {
                     "strategy": strategy,
@@ -2028,6 +2040,89 @@ def _remove_private_tree(root: str) -> None:
     rmtree_safe(root)
 
 
+def _registration(repo: str, root: str) -> list[str]:
+    listing = _git(repo, "worktree", "list", "--porcelain", "-z", check=True).stdout
+    for block in listing.split("\0\0"):
+        fields = block.split("\0")
+        if fields[0].startswith("worktree ") and os.path.normcase(os.path.abspath(fields[0][9:])) == os.path.normcase(root):
+            return fields[1:]
+    return []
+
+
+def removal_confirmed(meta: dict[str, Any]) -> bool:
+    """Only reconcile an interrupted removal when both the directory and Git entry are gone."""
+    root = meta["worktree_root"]
+    return not os.path.lexists(root) and not _registration(meta["repo_dir"], root)
+
+
+def validate_workspace_owner(folder: str, task_id: str, role: str, meta: dict[str, Any]) -> None:
+    repo = os.path.realpath(folder)
+    root = os.path.abspath(os.path.join(data_dir(), "worktrees", project_id_for(repo), f"{task_id}-{role.lower()}"))
+    if (role not in VALID_ROLES or meta.get("role") != role or meta.get("task_id") != task_id
+            or meta.get("repo_dir") != repo or meta.get("worktree_root") != root
+            or os.path.realpath(root) != root or is_within_dir(repo, root)):
+        raise TeamError("工作区路径或任务归属不匹配")
+    work = meta.get("work_dir") or ""
+    if not os.path.isdir(root):
+        raise TeamError("登记的工作树目录不存在")
+    marker = os.path.join(work, WORKTREE_META_FILE)
+    if not is_within_dir(work, root) or os.path.realpath(marker) != marker or not os.path.isfile(marker):
+        raise TeamError("工作区归属标记缺失或路径重定向")
+    owner = read_json(marker)
+    if not isinstance(owner, dict) or (owner.get("project_dir"), owner.get("task_id"), owner.get("role")) != (repo, task_id, role):
+        raise TeamError("工作区归属标记不匹配")
+    if meta.get("strategy") == "copy":
+        if work != root or os.path.lexists(os.path.join(root, ".git")):
+            raise TeamError("副本目录与登记不一致")
+        return
+    if meta.get("strategy") != "git-worktree" or not os.path.isfile(os.path.join(root, ".git")):
+        raise TeamError("Git 工作树标记缺失或策略异常")
+    fields = _registration(repo, root)
+    if not fields or any(x.startswith(("locked", "prunable")) for x in fields):
+        raise TeamError("Git 工作树未登记、已锁定或登记异常")
+    _, prefix = git_toplevel_and_prefix(repo)
+    if os.path.normpath(os.path.join(root, prefix)) != work or git_toplevel_and_prefix(root) != (root, ""):
+        raise TeamError("Git 工作树根目录不匹配")
+    admin = _git(root, "rev-parse", "--absolute-git-dir", check=True).stdout.strip()
+    common = _git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir", check=True).stdout.strip()
+    backlink = read_text_utf8(os.path.join(admin, "gitdir")).strip()
+    if (os.path.dirname(os.path.realpath(admin)) != os.path.realpath(os.path.join(common, "worktrees"))
+            or os.path.realpath(os.path.join(admin, backlink)) != os.path.join(root, ".git")):
+        raise TeamError("Git 工作树与主仓库关联异常")
+    if any(os.path.lexists(os.path.join(admin, name)) for name in (
+        "index.lock", "HEAD.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
+        "rebase-merge", "rebase-apply", "sequencer", "BISECT_START",
+    )):
+        raise TeamError("工作树仍有 Git 操作或锁文件")
+    # Porcelain status omits edits hidden by index flags. Inspect the full root,
+    # including siblings of monorepo subprojects and submodule working trees.
+    entries = _git(root, "ls-files", "-v", "--stage", "-z", check=True).stdout.split("\0")
+    if any(item and (not item.startswith("H ") or item.startswith("H 160000 ")) for item in entries):
+        raise TeamError("Git 索引存在隐藏或未合并条目，或工作树包含子模块")
+
+
+def validate_integrated_tree(meta: dict[str, Any]) -> None:
+    if meta.get("strategy") != "git-worktree":
+        raise TeamError("非 Git 副本需手动处理")
+    snap = meta.get("last_integrated_snapshot")
+    if (meta.get("integration_status") != "integrated" or not meta.get("last_integrated_at")
+            or not isinstance(snap, dict) or not isinstance(snap.get("entries"), dict)
+            or not snap.get("is_git") or not snap.get("head") or snap["head"] != meta.get("base_head")
+            or snap.get("branch") != "HEAD" or snapshot_digest(snap) != meta.get("last_integrated_digest")):
+        raise TeamError("缺少有效整合记录或快照摘要不符")
+    if meta["work_dir"] != meta["worktree_root"] and not meta.get("last_integrated_root_snapshot"):
+        raise TeamError("缺少整合后的完整工作树快照")
+    # A reverted integration can leave the worktree as the only remaining copy.
+    for rel, entry in snap["entries"].items():
+        if entry.get("status") == "!!":
+            continue
+        dest = os.path.join(meta["repo_dir"], rel)
+        sha = (entry.get("stat") or {}).get("sha")
+        if (not is_within_dir(dest, meta["repo_dir"]) or
+                (file_sha256(dest) != sha if sha else os.path.lexists(dest))):
+            raise TeamError(f"主项目与整合快照不一致：{rel}")
+
+
 def cleanup_isolated_workspace(ws_meta: dict[str, Any]) -> None:
     wt_root = ws_meta.get("worktree_root") or ws_meta["work_dir"]
     repo_dir = ws_meta["repo_dir"]
@@ -2035,9 +2130,11 @@ def cleanup_isolated_workspace(ws_meta: dict[str, Any]) -> None:
         return
     if os.path.islink(wt_root) or is_junction(wt_root) or is_within_dir(repo_dir, wt_root):
         raise TeamError("清理路径已重定向或包含主项目，拒绝删除", 1)
-    if ws_meta.get("strategy") == "git-worktree" and is_git_repo(repo_dir):
+    if ws_meta.get("strategy") == "git-worktree":
         proc = _git(repo_dir, "worktree", "remove", "--force", wt_root)
-        if proc.returncode and os.path.isfile(os.path.join(wt_root, ".git")):
+        if proc.returncode or not removal_confirmed(ws_meta):
             raise TeamError(f"工作树清理失败，请核实：{wt_root}", 2)
-    if os.path.exists(wt_root):
-        _remove_private_tree(wt_root)
+        return
+    if ws_meta.get("strategy") != "copy" or os.path.lexists(os.path.join(wt_root, ".git")):
+        raise TeamError("无法确认副本归属，拒绝递归删除", 1)
+    _remove_private_tree(wt_root)

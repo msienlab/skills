@@ -51,7 +51,9 @@ class SnapshotOptimizationTests(unittest.TestCase):
         self.data_dir = self.root / "data"
         self._orig_env = dict(os.environ)
         for k in list(os.environ):
-            if k.startswith(("AGENT_TEAM_", "ANTIGRAVITY_", "CODEX_", "CLAUDE")):
+            # Isolate the disposable repository just like the other Git fixtures.
+            # Windows may drop empty GIT_CONFIG_VALUE_n during environment restoration.
+            if k.startswith(("GIT_", "AGENT_TEAM_", "ANTIGRAVITY_", "CODEX_", "CLAUDE")):
                 os.environ.pop(k, None)
         os.environ["AGENT_TEAM_CONFIG"] = str(self.cfg_path)
         os.environ["AGENT_TEAM_DATA"] = str(self.data_dir)

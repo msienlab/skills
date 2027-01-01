@@ -1,6 +1,6 @@
 # Agent Team 多模型协同研发插件操作手册
 
-> **版本**：V1.2.1 | **适用对象**：新入职研发同学、首次使用 `agent-team` 的开发者、技术负责人
+> **版本**：V1.3.0 | **适用对象**：新入职研发同学、首次使用 `agent-team` 的开发者、技术负责人
 > **适用客户端**：Antigravity（默认主入口）、Codex、Claude Code 及 ACP 兼容工具  
 > **系统要求**：Windows 10/11、macOS 或 Linux；Python 3.11+（推荐 3.12+，零第三方依赖）；Git
 
@@ -47,7 +47,9 @@ flowchart TD
 
     FIX -->|否| QA["QA 独立业务验收<br/>全新隔离 Codex 会话"]
     QA --> GATE["Python 确定性完成门禁<br/>check-complete"]
-    GATE --> PM
+    GATE -->|通过| DONE["登记 completed · 安全清理工作树"]
+    DONE --> PM
+    GATE -->|未通过| PM
     PM --> U
 ```
 
@@ -100,10 +102,12 @@ flowchart TD
 
 ### 2.3 确认安装成功
 
+在 Skill 目录运行 `scripts/team.cmd --version`（Windows）或 `python3 scripts/team.py --version`（macOS、Linux）。该命令无需先运行 setup。版本变化见[更新日志](../CHANGELOG.md)。
+
 AI 执行完初始化与自检（自动扫描本机已安装的 AI CLI 并生成独立配置 `~/.config/agent-team/config.json`）后，你会看到类似下面的反馈：
 
 ```text
-Agent Team 1.2.1 | 当前宿主：antigravity | 默认模式策略：auto
+Agent Team 1.3.0 | 当前宿主：antigravity | 默认模式策略：auto
 无 PM 判定上下文时 CLI 回退模式：standard
 配置路径：C:\Users\<你>\.config\agent-team\config.json
 数据目录：C:\Users\<你>\.local\share\agent-team
@@ -201,7 +205,7 @@ Agent Team 1.2.1 | 当前宿主：antigravity | 默认模式策略：auto
 1. 主助手整理任务边界、AC 验收标准和接口契约（`v1`）。
 2. 前端与后端按契约各自实现并自检。
 3. 跑通真实联调并登记运行证据（单测 / 接口 / 页面验证日志）。
-4. 独立评审员只读审查，通过后签核 AC 并跑 `check-complete` 汇总交付给你。
+4. 独立评审员只读审查，通过后签核 AC，运行 `check-complete`。门禁通过后登记 `completed`，自动清理安全整合的工作树，再生成交付报告。
 
 ---
 
@@ -303,7 +307,7 @@ Agent Team 1.2.1 | 当前宿主：antigravity | 默认模式策略：auto
 
 #### 从 1.1 配置升级
 
-先用 `team.cmd setup` 查看覆盖场景默认值的 high。使用 `team.cmd setup --migrate` 会在原配置旁生成 `config.json.<时间戳>.bak`，保留已有偏好并升级配置格式至 1.2。程序版本为 1.2.1。
+先用 `team.cmd setup` 查看覆盖场景默认值的 high。使用 `team.cmd setup --migrate` 会在原配置旁生成 `config.json.<时间戳>.bak`，保留已有偏好并升级配置格式至 1.2。本次程序更新不需要额外迁移。
 
 如需在迁移时清除指定的 high，用下面的命令代替上述迁移命令。未点名的项保持不变。
 
@@ -313,7 +317,9 @@ team.cmd setup --migrate --reset-effort roles.BE --reset-effort members.codex
 
 ### 6.2 任务、契约、证据与工作区管理
 
-V1.2.1 下单次咨询、方案和独立只读评审可直接调用。进入开发与评审闭环时，首次修改前建档，后续带原任务 ID。举例：
+完成检查通过后登记 `completed`，再生成报告。自动清理仅处理本任务已整合且通过检查的 Git 工作树。若存在额外改动、目录占用或证据引用，工作树会保留。移除结果待核实时，重新运行 `task resume` 或 `task report` 可核对状态。
+
+单次咨询、方案和独立只读评审可直接调用。进入开发与评审闭环时，首次修改前建档，后续带原任务 ID。举例：
 
 ```powershell
 .\scripts\team.cmd task init . --mode light --contract-scope none --cross-review --title "修复筛选" --requirement "清空筛选后恢复列表"
@@ -335,6 +341,9 @@ V1.2.1 下单次咨询、方案和独立只读评审可直接调用。进入开�
 | 登记真实运行证据 | `team.cmd task add-evidence <项目目录> <TASK-001> --ac AC-01 --kind unit_test --summary "6/6通过" --command "pytest"` |
 | Standard 模式签核 AC | `team.cmd task signoff-ac <项目目录> <TASK-001> --ac AC-01 --reviewer TR --evidence EV-001` |
 | 运行确定性完成门禁 | `team.cmd task check-complete <项目目录> <TASK-001>` |
+| 门禁通过后登记完成，自动清理当前任务 | `team.cmd task set-state <项目目录> <TASK-001> completed` |
+| 查看登记工作树与保留原因 | `team.cmd workspace list <项目目录>` |
+| 预检历史任务，明确要执行时去掉 --dry-run | `team.cmd workspace cleanup-completed <项目目录> --dry-run` |
 | 生成交付报告 | `team.cmd task report <项目目录> <TASK-001>` |
 | 创建 / 整合 / 清理隔离工作区 | `team.cmd workspace create\|integrate\|cleanup <项目目录> <TASK-001> <FE\|BE>` |
 | 放弃未整合工作区（需说明） | `team.cmd workspace cleanup <项目目录> <TASK-001> <角色> --discard-unintegrated --note "放弃原因"` |

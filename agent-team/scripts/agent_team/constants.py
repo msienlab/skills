@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 SCRIPTS_DIR = os.path.join(ROOT_DIR, "scripts")

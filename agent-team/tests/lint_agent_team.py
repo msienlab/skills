@@ -12,8 +12,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+from agent_team import __version__
 from agent_team.config import load_agents_registry
-from agent_team.constants import CALLER_MODE_SOURCES, MODE_RANK, MODE_SOURCES, VALID_MODE_POLICIES, VALID_MODES
+from agent_team.constants import CALLER_MODE_SOURCES, MODE_RANK, MODE_SOURCES, VALID_MODE_POLICIES, VALID_MODES, VERSION
 from agent_team.scenes import list_scenes
 from agent_team.tasks import mode_requirements
 
@@ -41,8 +42,33 @@ def check_strict_schema(node: dict, path: str, errors: list[str]) -> None:
             check_strict_schema(items, f"{path}[]", errors)
 
 
+def check_versions(root: str) -> list[str]:
+    """Check current release markers only. Historical notes and schema versions are independent."""
+    errors = []
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", VERSION):
+        errors.append(f"程序版本必须为 MAJOR.MINOR.PATCH：{VERSION!r}")
+    if __version__ != VERSION:
+        errors.append(f"包版本 {__version__} 与程序版本 {VERSION} 不一致")
+    for path, markers in (
+        ("README.md", (r"^## V(\S+)",)),
+        ("CHANGELOG.md", (r"^## (\S+)",)),
+        ("docs/Agent-Team操作手册.md", (r"^> \*\*版本\*\*：V(\S+)", r"^Agent Team (\S+) \|")),
+    ):
+        try:
+            with open(os.path.join(root, path), encoding="utf-8") as f:
+                content = f.read()
+        except OSError as err:
+            errors.append(f"{path} 读取失败：{err}")
+            continue
+        for marker in markers:
+            match = re.search(marker, content, re.MULTILINE)
+            if not match or match.group(1) != VERSION:
+                errors.append(f"{path} 的当前版本标记缺失或与 {VERSION} 不一致")
+    return errors
+
+
 def main() -> None:
-    errors: list[str] = []
+    errors = check_versions(ROOT)
 
     # 1. Python syntax check & UTF-8 no-BOM check
     for dirpath, dirnames, filenames in os.walk(ROOT):
@@ -102,7 +128,7 @@ def main() -> None:
         errors.append(f"场景校验失败：{err}")
 
     # 5. Relative markdown links check
-    md_files = [os.path.join(ROOT, "SKILL.md"), os.path.join(ROOT, "README.md")]
+    md_files = [os.path.join(ROOT, name) for name in ("SKILL.md", "README.md", "CHANGELOG.md")]
     for folder in ("references", "docs"):
         d = os.path.join(ROOT, folder)
         if os.path.isdir(d):
@@ -207,7 +233,7 @@ def main() -> None:
             print(f"  - {e}", file=sys.stderr)
         sys.exit(1)
 
-    print("LINT PASSED: syntax, UTF-8 no-BOM, agents.json, strict JSON schemas, scenes, links, mode policy, and secret scan all OK.")
+    print("LINT PASSED: versions, syntax, UTF-8 no-BOM, agents.json, strict JSON schemas, scenes, links, mode policy, and secret scan all OK.")
 
 
 if __name__ == "__main__":

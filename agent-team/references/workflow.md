@@ -62,7 +62,7 @@
 7. **定点修复与针对性复核**：`PM` 核实问题真伪后分派原开发者修复；修复后通过 `verify` 恢复原评审会话增量复核（默认预算 2 轮）。
 8. **验收执行与取证**：在授权环境运行 API / E2E / 浏览器 / 数据库核验，使用 `task add-evidence` 登记绑定代码快照与契约版本的证据。
 9. **全新会话独立验收**：`QA`（`run accept`，严禁复用开发或评审会话）审阅原始需求、代码与证据，逐项输出 `schemas/acceptance.json`；证据不足则补充执行。
-10. **确定性门禁与交付**：运行 `task check-complete` 与 `task report`，门禁通过后方可标记 `completed` 并向用户提交简洁交付报告。
+10. **完成与交付**。先执行 `task check-complete <目录> <ID>`。通过后执行 `task set-state <目录> <ID> completed`，由程序重新检查门禁并逐个清理当前任务的工作树。最后执行 `task report <目录> <ID>`，核对最终状态及保留项。未通过门禁时保留工作树，报告阻塞项。见[工作区规则](boundaries.md)。
 
 ## 4. 中断恢复
 

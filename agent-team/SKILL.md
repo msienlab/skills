@@ -23,6 +23,7 @@ Windows 用本目录 `scripts/team.cmd` 或 `scripts/team.ps1`，其他平台用
 1. 单次低风险修改可直接完成。进入开发、评审、修复闭环或可能升档时，**首次修改前**用 `task init <目录> --title ... --requirement ... --mode light|standard|full` 建档，后续复用 ID。自动选档附 `--mode-source pm_auto --mode-reason "..."`。明确要求交叉评审加 `--cross-review`。standard/full 登记可核验的 `--ac "AC-01|场景|预期|监控路径"`。
 2. 无共享接口加 `--contract-scope none`，有上下游用 `shared` 并按 [契约规则](references/contracts.md) 同步。独立工作并行，冲突写入先按 [工作区规则](references/boundaries.md) 隔离，再串行整合。开发方执行专项自检，主助手统筹整合验证，等待期间推进其他独立工作。
 3. 首次 `review` 使用独立只读会话。交叉评审由 PR 和 TR 各自 `--lens cross`。合并同根问题，核实阻塞项及本次回归。非阻塞优化与无关旧问题单列。提示 `needs_verify` 时无需全量重审。修复后标记 `fixed_pending_verify`，由原评审员 `verify --resume auto` 检查修复增量和关联回归。详见 [评审规则](references/review.md)。
-4. 复用有效验证，按影响补测。standard/full 用 `task add-evidence` 登记真实证据，standard 无独立 QA 时 `task signoff-ac`，full 必须由全新 QA 会话 `accept`。按 [验收规则](references/acceptance.md) 执行。有任务档时交付前运行 `task check-complete` 和 `task report`。未通过如实报告缺口，不宣称完成。达到标准后及时交付。
+4. 复用有效验证，按影响补测。standard/full 用 `task add-evidence` 登记真实证据，standard 无独立 QA 时 `task signoff-ac`，full 必须由全新 QA 会话 `accept`。按 [验收规则](references/acceptance.md) 执行。
+5. 有任务档时交付前运行 `task check-complete <目录> <ID>`，通过后必须执行 `task set-state <目录> <ID> completed`，自动清理本任务已安全整合的 Git 工作树。最后运行 `task report <目录> <ID>`，说明验收结论、保留原因和剩余事项。门禁未过不宣称完成。不得为收尾自动放弃修改、强删、暂存或批量清理其他任务。
 
 [扩展与测试](references/extend.md)

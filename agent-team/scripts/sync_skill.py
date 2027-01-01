@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("SKILL.md", "README.md", "LICENSE", "agents.json", "agents/openai.yaml",
+FILES = ("SKILL.md", "README.md", "CHANGELOG.md", "LICENSE", "agents.json", "agents/openai.yaml",
          "scripts/team.py", "scripts/team.cmd", "scripts/team.ps1")
 PATTERNS = ("references/*.md", "scenes/*.md", "schemas/*.json", "scripts/agent_team/*.py",
             "docs/*.md", "docs/Agent-Team操作手册.pdf")

@@ -8,7 +8,9 @@
 
 ---
 
-## V1.2.1 协作与配置
+## V1.3.0 协作与配置
+
+在 Skill 目录运行 `scripts/team.cmd --version`（Windows）或 `python3 scripts/team.py --version`（macOS、Linux）查看程序版本。详见[更新日志](CHANGELOG.md)。
 
 [新版操作手册（Markdown）](docs/Agent-Team操作手册.md) · [新版操作手册（PDF）](docs/Agent-Team操作手册.pdf)
 
@@ -18,6 +20,12 @@
 4. 源码目录执行 `python scripts/sync_skill.py --target "安装目录/agent-team"` 预览，可重复指定目标。确认差异后加 `--apply` 备份、安装和校验。只同步受管文件，保留用户配置和其他文件。失败时自动回滚本次写入，遇到并发修改保留现场并提示备份位置。
 
 旧版配置先用 `setup` 查看哪些 high 会覆盖场景默认值。执行 `setup --migrate` 时先备份，只升级配置格式至 1.2。需要同时清除指定项时追加 `--reset-effort roles.BE` 等参数。用 `role PR --engine cli` 绑定 agy，`role PR --auto` 恢复自动调度。详见 [角色与调度](references/roles.md)。
+
+## 工作树收尾
+
+有任务档时依次执行 `task check-complete <目录> <ID>`、通过后执行 `task set-state <目录> <ID> completed`，最后执行 `task report <目录> <ID>`。完成登记会自动移除当前任务已安全整合的 Git 工作树，报告中列出保留原因。任务档案和验收证据继续保留。
+
+使用 `workspace list <目录>` 查看工作树，使用 `workspace cleanup-completed <目录> --dry-run` 预检。明确要清理该项目已完成任务时，去掉 `--dry-run` 执行。详见[安全条件及重试](references/boundaries.md)。
 
 ## 核心特性
 
@@ -49,6 +57,7 @@
 ```text
 agent-team/
 ├── SKILL.md                  # Skill 入口说明与混合调度规范
+├── CHANGELOG.md              # 各版本功能与升级说明
 ├── LICENSE                   # MIT 协议（保留原作者版权声明）
 ├── agents.json               # 内置 15 个 CLI / ACP 工具发现清单
 ├── agents/openai.yaml        # Codex Skill 元数据
